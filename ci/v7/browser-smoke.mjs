@@ -11,7 +11,7 @@ page.on("pageerror",error=>failures.push(error.message));
 try {
  await page.goto(url,{waitUntil:"networkidle"});
  await page.getByRole("heading",{name:"Tổng quan hoạt động"}).waitFor();
- assert.equal(await page.locator("#side-nav .nav-item").count(),8);
+ assert.equal(await page.locator("#side-nav .nav-item").count(),9);
  await page.screenshot({path:"artifacts/v7-preview/desktop-dashboard.png",fullPage:true});
 
  await page.locator('#side-nav [data-nav="sales"]').click();
@@ -35,6 +35,26 @@ try {
  assert.match(await page.locator("main").innerText(),/DEMO-PP520-02/);
  await page.screenshot({path:"artifacts/v7-preview/desktop-stock.png",fullPage:true});
 
+ await page.locator('#side-nav [data-nav="workshop"]').click();
+ await page.getByRole("heading",{name:"Xưởng in & quy cách"}).waitFor();
+ await page.getByRole("button",{name:"Tính và kiểm tra"}).click();
+ const workshop=page.locator("#workshop-results");
+ assert.match(await workshop.innerText(),/2\.162 cái/);
+ assert.match(await workshop.innerText(),/60\.001/);
+ assert.match(await workshop.innerText(),/40\.000/);
+ assert.match(await workshop.innerText(),/chưa được duyệt/i);
+ await page.getByLabel("Khách đã duyệt đúng phiên bản mẫu").check();
+ await page.getByRole("button",{name:"Tính và kiểm tra"}).click();
+ assert.match(await workshop.innerText(),/Đủ điều kiện chuyển bước/);
+ await page.locator("#print-from").selectOption("QUALITY_CHECK");
+ await page.locator("#print-to").selectOption("READY_TO_SHIP");
+ await page.getByRole("button",{name:"Tính và kiểm tra"}).click();
+ assert.match(await workshop.innerText(),/Chưa đạt kiểm hàng/);
+ await page.getByLabel("Kiểm hàng sau in đã đạt").check();
+ await page.getByRole("button",{name:"Tính và kiểm tra"}).click();
+ assert.match(await workshop.innerText(),/Đủ điều kiện chuyển bước/);
+ await page.screenshot({path:"artifacts/v7-preview/desktop-workshop.png",fullPage:true});
+
  await page.setViewportSize({width:390,height:844});
  await page.reload({waitUntil:"networkidle"});
  await page.getByRole("heading",{name:"Tổng quan hoạt động"}).waitFor();
@@ -49,6 +69,12 @@ try {
  await page.getByRole("heading",{name:"Đơn hàng & sản xuất"}).waitFor();
  await page.screenshot({path:"artifacts/v7-preview/mobile-orders.png",fullPage:true});
  assert.equal(await page.locator("#overlay").evaluate(e=>e.hidden),true);
+ await page.locator('#bottom-nav [data-nav="more"]').click();
+ await page.locator('#side-nav [data-nav="workshop"]').click();
+ await page.getByRole("heading",{name:"Xưởng in & quy cách"}).waitFor();
+ await page.getByRole("button",{name:"Tính và kiểm tra"}).click();
+ assert.match(await workshop.innerText(),/2\.162 cái/);
+ await page.screenshot({path:"artifacts/v7-preview/mobile-workshop.png",fullPage:true});
  assert.deepEqual(failures,[],"Uncaught browser errors");
  console.log("V7_BROWSER_DESKTOP_MOBILE_SMOKE_PASS_NO_WRITES");
 } finally {
