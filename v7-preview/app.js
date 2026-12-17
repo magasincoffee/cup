@@ -1,4 +1,5 @@
 import {calculateQuote,derivePaymentStatus,stockAvailability,vnd,escapeHtml as esc} from "./logic.js";
+import {buildCatalogGate} from "./catalog-gate.js";
 import {allocateInbound,countPhysical,nextPrintStage} from "./industry.js";
 import {products as demoProducts,orders as demoOrders,customers as demoCustomers} from "./fixtures.js";
 import {createDemoEnvelope,validateReadEnvelope} from "./read-contract.js";
@@ -127,6 +128,14 @@ function settingsPage(){
  row("Apps Script","Chưa kết nối")+row("Quyền ghi","Đã khóa")+row("Giai đoạn","T017–T020 preview")+'</div></section>'+
  '<section class="card">'+cardHead("Vai trò dự kiến")+'<div class="card-body">'+["Owner: toàn quyền","Sales: quản lý đơn","Warehouse: tồn và chứng từ","Accounting: công nợ và phiếu thu","Viewer: chỉ xem"].map(x=>'<p class="details">'+esc(x)+'</p>').join("")+'</div></section></div>';
 }
+function workshopCatalogNotice(){
+ const demo={sku:"DEMO-PACK-01",name:"Ly demo",outerPack:"1000 cái/Thùng",sleevePack:"50 cái/cây (tạm tính)",standardPriceVnd:500000,bulkPriceVnd:null};
+ const entry=buildCatalogGate([demo])[0];
+ const label={TEMPORARY:"Quy cách tạm, không quy đổi tồn",UNCONFIRMED:"Chưa xác nhận quy cách",UNAPPROVED:"Giá có số nhưng chưa duyệt",MISSING:"Chưa có giá"};
+ return '<section class="card">'+cardHead("Kiểm duyệt danh mục trước khi bán",'<span class="tag">DEMO</span>')+'<div class="card-body">'+
+ row("Thùng/bao",label[entry.outer.state])+row("Cây",label[entry.sleeve.state])+row("Giá sỉ thường",label[entry.prices.standard.state])+row("Giá sỉ số lượng lớn",label[entry.prices.bulk.state])+
+ '<p class="help-text">Số tiền và quy cách trên bảng nguồn không tự trở thành giá chốt hoặc số quy đổi tồn.</p></div></section>';
+}
 function workshopPage(){
  return title("Xưởng in & quy cách","Thử kiểm hàng, phân bổ cước về kho và kiểm tra quy trình in bằng dữ liệu mẫu.")+notice+
  '<form id="workshop-check" class="cols-2"><section class="card">'+cardHead("Kiểm hàng theo thùng, cây, cái")+'<div class="card-body">'+
@@ -137,7 +146,7 @@ function workshopPage(){
  '<section class="card">'+cardHead("Kiểm tra chuyển bước đơn in")+'<div class="card-body"><label for="print-from">Bước hiện tại</label><select class="input" id="print-from"><option value="AWAITING_APPROVAL">Chờ khách duyệt mẫu</option><option value="QUALITY_CHECK">Kiểm hàng sau in</option></select>'+
  '<label for="print-to">Muốn chuyển sang</label><select id="print-to" class="input"><option value="READY_TO_PRINT">Sẵn sàng in</option><option value="READY_TO_SHIP">Sẵn sàng giao</option></select>'+
  '<p><label><input type="checkbox" id="print-approval"> Khách đã duyệt đúng phiên bản mẫu</label></p><p><label><input type="checkbox" id="print-quality"> Kiểm hàng sau in đã đạt</label></p></div></section>'+
- '<section class="card">'+cardHead("Kết quả thử")+'<div class="card-body"><button type="submit" class="button primary">Tính và kiểm tra</button><div id="workshop-results" role="status" aria-live="polite"></div></div></section></form>';
+ '<section class="card">'+cardHead("Kết quả thử")+'<div class="card-body"><button type="submit" class="button primary">Tính và kiểm tra</button><div id="workshop-results" role="status" aria-live="polite"></div></div></section></form>'+workshopCatalogNotice();
 }
 function workshopCheck(event){
  if(event.target.id!=="workshop-check")return;
