@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {allocateInbound,countPhysical,nextPrintStage,normalizeQuantity,stockState,wholesaleTier} from './industry.js';
+const pack={piecesPerCarton:1000,piecesPerSleeve:50};
+test('one unit basis for carton, sleeve and piece',()=>{assert.equal(normalizeQuantity({pack,unit:'CARTON',quantity:2}),2000);assert.equal(countPhysical({pack,cartons:2,sleeves:3,pieces:12}),2162);});
+test('unknown conversion is not guessed',()=>assert.throws(()=>normalizeQuantity({pack:{},unit:'SLEEVE',quantity:1}),/Chưa xác nhận/));
+test('inconsistent pack and invalid counts fail',()=>{assert.throws(()=>countPhysical({pack:{piecesPerCarton:1000,piecesPerSleeve:70},sleeves:1}));assert.throws(()=>countPhysical({pack,cartons:-1}));});
+test('unknown SKU remains unknown',()=>assert.deepEqual(stockState({countedPieces:null,requestedPieces:1}),{state:'UNKNOWN',availablePieces:null}));
+test('known zero and over-held require different treatment',()=>{assert.equal(stockState({countedPieces:0,requestedPieces:1}).state,'SHORT');assert.equal(stockState({countedPieces:5,heldPieces:6}).state,'RECONCILE');});
+test('wholesale changes at configured carton breakpoint',()=>{assert.equal(wholesaleTier(9,10),'STANDARD');assert.equal(wholesaleTier(10,10),'BULK');});
+test('inbound freight divided by physical cartons, with exact total',()=>{assert.deepEqual(allocateInbound({paidVnd:100001,lines:[{lineId:'B',cartons:2},{lineId:'A',cartons:3}]}),[{lineId:'A',cartons:3,freightVnd:60001},{lineId:'B',cartons:2,freightVnd:40000}]);});
+test('duplicate lines, negative fees and fractional cartons are rejected',()=>{for(const fixture of [{paidVnd:1,lines:[{lineId:'A',cartons:1},{lineId:'A',cartons:1}]},{paidVnd:-1,lines:[{lineId:'A',cartons:1}]},{paidVnd:1,lines:[{lineId:'A',cartons:.5}]}])assert.throws(()=>allocateInbound(fixture));});
+test('stale or absent customer approval blocks printing',()=>{for(const approvedRevision of ['',null,'old'])assert.throws(()=>nextPrintStage({stage:'READY_TO_PRINT',next:'PRINTING',currentRevision:'new',approvedRevision}));});
+test('order cannot ship before quality check',()=>{assert.throws(()=>nextPrintStage({stage:'PRINTING',next:'READY_TO_SHIP',currentRevision:'new',approvedRevision:'new',qualityPassed:true}));assert.throws(()=>nextPrintStage({stage:'QUALITY_CHECK',next:'READY_TO_SHIP',currentRevision:'new',approvedRevision:'new'}));});
+test('exact approved revision and successful quality check can move to shipping',()=>assert.equal(nextPrintStage({stage:'QUALITY_CHECK',next:'READY_TO_SHIP',currentRevision:'new',approvedRevision:'new',qualityPassed:true}),'READY_TO_SHIP'));
+test('preview exposes one workshop screen with results and no server writes',()=>{const app=readFileSync(new URL('./app.js',import.meta.url),'utf8');assert.match(app,/workshop:workshopPage/);assert.match(app,/workshop-results/);assert.doesNotMatch(app,/google\.script\.run/);});
