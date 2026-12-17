@@ -1,10 +1,11 @@
 import {calculateQuote,derivePaymentStatus,stockAvailability,vnd,escapeHtml as esc} from "./logic.js";
+import {allocateInbound,countPhysical,nextPrintStage} from "./industry.js";
 import {products as demoProducts,orders as demoOrders,customers as demoCustomers} from "./fixtures.js";
 import {createDemoEnvelope,validateReadEnvelope} from "./read-contract.js";
 // Public Pages only consumes a validated, synthetic envelope. A future QA bridge
 // must be hosted behind server-side authentication, never on public Pages.
 const {products,orders,customers}=validateReadEnvelope(createDemoEnvelope({products:demoProducts,orders:demoOrders,customers:demoCustomers}));
-const tabs=[["dashboard","Tổng quan","▦"],["sales","Bán hàng","▣"],["orders","Đơn hàng","▤"],["customers","Khách hàng","♙"],["inventory","Kho hàng","▥"],["debt","Công nợ","◷"],["reports","Báo cáo","◫"],["settings","Cài đặt","⚙"]];
+const tabs=[["dashboard","Tổng quan","▦"],["sales","Bán hàng","▣"],["orders","Đơn hàng","▤"],["customers","Khách hàng","♙"],["inventory","Kho hàng","▥"],["workshop","Xưởng in","✎"],["debt","Công nợ","◷"],["reports","Báo cáo","◫"],["settings","Cài đặt","⚙"]];
 const state={tab:"dashboard",cart:[],customer:"",shippingMode:"PENDING",shippingFeeVnd:0,printFeeVnd:0,discountVnd:0,searchProduct:"",searchOrders:"",orderFilter:"ALL",searchCustomers:"",searchStock:""};
 const el=id=>document.getElementById(id);
 const row=(name,value)=>'<div class="sum-row"><span>'+esc(name)+'</span><b>'+esc(value)+'</b></div>';
@@ -126,7 +127,31 @@ function settingsPage(){
  row("Apps Script","Chưa kết nối")+row("Quyền ghi","Đã khóa")+row("Giai đoạn","T017–T020 preview")+'</div></section>'+
  '<section class="card">'+cardHead("Vai trò dự kiến")+'<div class="card-body">'+["Owner: toàn quyền","Sales: quản lý đơn","Warehouse: tồn và chứng từ","Accounting: công nợ và phiếu thu","Viewer: chỉ xem"].map(x=>'<p class="details">'+esc(x)+'</p>').join("")+'</div></section></div>';
 }
-const views={dashboard,sales,orders:ordersPage,customers:customersPage,inventory:inventoryPage,debt:debtPage,reports:reportPage,settings:settingsPage};
+function workshopPage(){
+ return title("Xưởng in & quy cách","Thử kiểm hàng, phân bổ cước về kho và kiểm tra quy trình in bằng dữ liệu mẫu.")+notice+
+ '<form id="workshop-check" class="cols-2"><section class="card">'+cardHead("Kiểm hàng theo thùng, cây, cái")+'<div class="card-body">'+
+ inp("cp",1000,"Số cái / thùng hoặc bao")+inp("sp",50,"Số cái / cây")+inp("ct",2,"Số thùng hoặc bao nguyên")+inp("sl",3,"Số cây rời")+inp("pc",12,"Số cái lẻ")+
+ '<p class="help-text">Chỉ nhập cây và cái rời, không đếm lại phần đã nằm trong thùng.</p></div></section>'+
+ '<section class="card">'+cardHead("Cước nhập kho")+'<div class="card-body">'+inp("inbound",100001,"Tổng cước thực trả (đ)")+inp("lineA",3,"Số thùng/bao dòng A")+inp("lineB",2,"Số thùng/bao dòng B")+
+ '<p class="help-text">Chia đều theo thùng/bao, không theo giá trị hàng. Đồng lẻ vẫn khớp tổng cước.</p></div></section>'+
+ '<section class="card">'+cardHead("Kiểm tra chuyển bước đơn in")+'<div class="card-body"><label for="print-from">Bước hiện tại</label><select class="input" id="print-from"><option value="AWAITING_APPROVAL">Chờ khách duyệt mẫu</option><option value="QUALITY_CHECK">Kiểm hàng sau in</option></select>'+
+ '<label for="print-to">Muốn chuyển sang</label><select id="print-to" class="input"><option value="READY_TO_PRINT">Sẵn sàng in</option><option value="READY_TO_SHIP">Sẵn sàng giao</option></select>'+
+ '<p><label><input type="checkbox" id="print-approval"> Khách đã duyệt đúng phiên bản mẫu</label></p><p><label><input type="checkbox" id="print-quality"> Kiểm hàng sau in đã đạt</label></p></div></section>'+
+ '<section class="card">'+cardHead("Kết quả thử")+'<div class="card-body"><button type="submit" class="button primary">Tính và kiểm tra</button><div id="workshop-results" role="status" aria-live="polite"></div></div></section></form>';
+}
+function workshopCheck(event){
+ if(event.target.id!=="workshop-check")return;
+ event.preventDefault();
+ const val=id=>{const raw=el(id).value.trim();return raw===""?NaN:Number(raw);};
+ const target=el("workshop-results"), out=document.createDocumentFragment();
+ const add=(label,value)=>{const p=document.createElement("p");p.textContent=label+": "+value;out.append(p);};
+ try{const count=countPhysical({pack:{piecesPerCarton:val("cp"),piecesPerSleeve:val("sp")},cartons:val("ct"),sleeves:val("sl"),pieces:val("pc")});add("Tổng kiểm đếm",new Intl.NumberFormat("vi-VN").format(count)+" cái");}catch(error){add("Kiểm hàng",error.message);}
+ try{const parts=allocateInbound({paidVnd:val("inbound"),lines:[{lineId:"A",cartons:val("lineA")},{lineId:"B",cartons:val("lineB")}]});for(const part of parts)add("Cước dòng "+part.lineId,vnd(part.freightVnd));}catch(error){add("Cước nhập",error.message);}
+ try{nextPrintStage({stage:el("print-from").value,next:el("print-to").value,currentRevision:"MẪU-2",approvedRevision:el("print-approval").checked?"MẪU-2":"MẪU-1",qualityPassed:el("print-quality").checked});add("Đơn in","Đủ điều kiện chuyển bước (thử nghiệm).");}catch(error){add("Đơn in",error.message);}
+ target.replaceChildren(out);
+}
+document.addEventListener("submit",workshopCheck);
+const views={dashboard,sales,workshop:workshopPage,orders:ordersPage,customers:customersPage,inventory:inventoryPage,debt:debtPage,reports:reportPage,settings:settingsPage};
 function render(){
  nav();el("crumb").textContent=tabs.find(x=>x[0]===state.tab)[1];
  el("screen").innerHTML=views[state.tab]();
@@ -193,7 +218,7 @@ document.addEventListener("change",event=>{
  }
  if(node.id==="shipping-mode"){state.shippingMode=node.value;render();return}
  if(node.id==="customer-name"){state.customer=node.value;return}
- if(node.hasAttribute("data-field")){
+ if(node.hasAttribute("data-field")&&!node.closest("#workshop-check")){
   const v=Number(node.value);
   if(!Number.isSafeInteger(v)||v<0){toast("Số tiền VNĐ không hợp lệ.");render();return}
   state[node.dataset.field]=v;render();return;
